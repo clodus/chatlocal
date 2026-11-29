@@ -3,6 +3,7 @@ package com.example.localollama
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.google.common.util.concurrent.ListenableFuture
 import com.google.mediapipe.tasks.genai.llminference.LlmInference
 import com.google.mediapipe.tasks.genai.llminference.LlmInferenceSession
 import kotlinx.coroutines.Dispatchers
@@ -13,13 +14,38 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 class LocalLlmEngine(private val context: Context) {
 
     private val modelsDir = File(context.filesDir, "models").apply { if (!exists()) mkdirs() }
     private var llmInference: LlmInference? = null
     private var currentSession: LlmInferenceSession? = null
+
+    @Volatile
+    private var activeFuture: ListenableFuture<String>? = null
+
+    @Volatile
+    private var activeDoneLatch: CountDownLatch? = null
+
+    private val activeCancelFlag = AtomicBoolean(false)
+
+    @Volatile
+    private var sessionDirty = false
+
+    @Volatile
+    private var approxCharsInSession = 0
+
+    private var lastTemperature = 0.7f
+    private var lastTopK = 40
+
+    companion object {
+        // Garde une marge sûre pour les modèles exportés avec cache KV de 1280 tokens (ekv1280)
+        private const val MAX_SAFE_SESSION_CHARS = 3600
+    }
 
     private fun isSupportedModelFile(name: String): Boolean {
         val lower = name.lowercase()
@@ -82,6 +108,8 @@ class LocalLlmEngine(private val context: Context) {
         topK: Int = 40
     ) = withContext(Dispatchers.IO) {
         close()
+        lastTemperature = temperature
+        lastTopK = topK
 
         val options = LlmInference.LlmInferenceOptions.builder()
             .setModelPath(modelFile.absolutePath)
@@ -93,11 +121,22 @@ class LocalLlmEngine(private val context: Context) {
         createNewSessionInternal(inference, temperature, topK)
     }
 
-    suspend fun resetSession(temperature: Float, topK: Int) = withContext(Dispatchers.IO) {
-        val inference = llmInference ?: return@withContext
-        currentSession?.close()
-        createNewSessionInternal(inference, temperature, topK)
+    fun needsHydrationOrRebuild(incomingPromptLength: Int): Boolean {
+        return sessionDirty ||
+                currentSession == null ||
+                (approxCharsInSession > 0 && approxCharsInSession + incomingPromptLength > MAX_SAFE_SESSION_CHARS)
     }
+
+    suspend fun resetSession(temperature: Float = lastTemperature, topK: Int = lastTopK) =
+        withContext(Dispatchers.IO) {
+            val inference = llmInference ?: return@withContext
+            lastTemperature = temperature
+            lastTopK = topK
+            activeDoneLatch?.await(1200, TimeUnit.MILLISECONDS)
+            runCatching { currentSession?.close() }
+            currentSession = null
+            createNewSessionInternal(inference, temperature, topK)
+        }
 
     private fun createNewSessionInternal(inference: LlmInference, temperature: Float, topK: Int) {
         val sessionOptions = LlmInferenceSession.LlmInferenceSessionOptions.builder()
@@ -106,6 +145,25 @@ class LocalLlmEngine(private val context: Context) {
             .setTopP(0.9f)
             .build()
         currentSession = LlmInferenceSession.createFromOptions(inference, sessionOptions)
+        approxCharsInSession = 0
+        sessionDirty = false
+    }
+
+    /**
+     * Arrête immédiatement la génération en cours (Bouton Stop).
+     */
+    fun cancelGeneration() {
+        activeCancelFlag.set(true)
+        sessionDirty = true
+        val session = currentSession
+        if (session != null) {
+            runCatching {
+                session.javaClass.getMethod("cancelGenerateResponseAsync").invoke(session)
+            }
+        }
+        runCatching {
+            activeFuture?.cancel(true)
+        }
     }
 
     fun generateStream(prompt: String): Flow<String> = callbackFlow {
@@ -114,32 +172,63 @@ class LocalLlmEngine(private val context: Context) {
             return@callbackFlow
         }
 
+        activeCancelFlag.set(false)
+        val doneLatch = CountDownLatch(1)
+        activeDoneLatch = doneLatch
+
         try {
+            approxCharsInSession += prompt.length
             session.addQueryChunk(prompt)
+
+            if (activeCancelFlag.get()) {
+                doneLatch.countDown()
+                close()
+                return@callbackFlow
+            }
+
             val future = session.generateResponseAsync { partialResult, done ->
-                if (partialResult.isNotEmpty()) {
+                if (!activeCancelFlag.get() && partialResult.isNotEmpty()) {
+                    approxCharsInSession += partialResult.length
                     trySend(partialResult)
                 }
                 if (done) {
+                    doneLatch.countDown()
                     close()
                 }
             }
+            activeFuture = future
+
             future.addListener(
                 Runnable {
+                    doneLatch.countDown()
                     try {
-                        future.get()
+                        if (!future.isCancelled && !activeCancelFlag.get()) {
+                            future.get()
+                        }
                         close()
                     } catch (e: Exception) {
-                        close(e.cause ?: e)
+                        if (activeCancelFlag.get()) {
+                            close()
+                        } else {
+                            sessionDirty = true
+                            close(e.cause ?: e)
+                        }
                     }
                 },
                 Executor { it.run() }
             )
         } catch (e: Exception) {
+            doneLatch.countDown()
+            sessionDirty = true
             close(e)
         }
 
-        awaitClose { }
+        awaitClose {
+            if (!doneLatch.await(50, TimeUnit.MILLISECONDS)) {
+                // Si le collecteur s'arrête avant la fin (ex: bouton Stop), marquer la session à reconstruire
+                sessionDirty = true
+            }
+        }
     }.flowOn(Dispatchers.IO)
 
     fun deleteModel(file: File) {
@@ -147,10 +236,14 @@ class LocalLlmEngine(private val context: Context) {
     }
 
     fun close() {
-        currentSession?.close()
+        cancelGeneration()
+        activeDoneLatch?.await(500, TimeUnit.MILLISECONDS)
+        runCatching { currentSession?.close() }
         currentSession = null
-        llmInference?.close()
+        runCatching { llmInference?.close() }
         llmInference = null
+        approxCharsInSession = 0
+        sessionDirty = false
     }
 
     private fun resolveFileName(uri: Uri): String? {

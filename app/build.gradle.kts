@@ -12,8 +12,8 @@ android {
         applicationId = "com.example.localollama"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "2.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")
@@ -24,10 +24,22 @@ android {
         noCompress += listOf("task", "bin", "tflite", "gguf", "litertlm")
     }
 
+    signingConfigs {
+        create("fixedLocalKey") {
+            storeFile = file("keystore/localollama.jks")
+            storePassword = "localollama123"
+            keyAlias = "localollama"
+            keyPassword = "localollama123"
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("fixedLocalKey")
+        }
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("fixedLocalKey")
         }
     }
 
@@ -45,8 +57,20 @@ android {
     }
 
     packaging {
+        jniLibs {
+            pickFirsts += listOf("**/libc++_shared.so")
+        }
         resources {
-            excludes += "/META-INF/{AL2.0,LGPL2.1,DEPENDENCIES,INDEX.LIST}"
+            excludes += listOf(
+                "/META-INF/{AL2.0,LGPL2.1}",
+                "/META-INF/DEPENDENCIES",
+                "/META-INF/INDEX.LIST",
+                "/META-INF/LICENSE*",
+                "/META-INF/NOTICE*",
+                "META-INF/*.SF",
+                "META-INF/*.DSA",
+                "META-INF/*.RSA"
+            )
         }
     }
 }
@@ -63,4 +87,9 @@ dependencies {
     implementation(libs.androidx.material.icons.core)
     implementation(libs.mediapipe.tasks.genai)
     implementation(libs.guava)
+
+    // Analyse locale hors-ligne des PDF et des Images (OCR + détection visuelle intégrés à l'APK)
+    implementation(libs.pdfbox.android)
+    implementation(libs.mlkit.text.recognition)
+    implementation(libs.mlkit.image.labeling)
 }
