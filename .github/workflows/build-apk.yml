@@ -66,5 +66,5 @@ jobs:
       - name: Upload Compiled APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: LocalOllama-v2-debug-apk
+          name: LocalOllama-v3-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk

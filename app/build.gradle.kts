@@ -4,6 +4,8 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val fixedKeystoreFile = file("keystore/localollama.jks")
+
 android {
     namespace = "com.example.localollama"
     compileSdk = 35
@@ -12,8 +14,8 @@ android {
         applicationId = "com.example.localollama"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "2.0"
+        versionCode = 3
+        versionName = "2.1"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")
@@ -25,21 +27,29 @@ android {
     }
 
     signingConfigs {
-        create("fixedLocalKey") {
-            storeFile = file("keystore/localollama.jks")
-            storePassword = "localollama123"
-            keyAlias = "localollama"
-            keyPassword = "localollama123"
+        if (fixedKeystoreFile.exists()) {
+            create("fixedLocalKey") {
+                storeFile = fixedKeystoreFile
+                storePassword = "localollama123"
+                keyAlias = "localollama"
+                keyPassword = "localollama123"
+            }
         }
     }
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("fixedLocalKey")
+            if (fixedKeystoreFile.exists()) {
+                signingConfig = signingConfigs.getByName("fixedLocalKey")
+            }
         }
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("fixedLocalKey")
+            signingConfig = if (fixedKeystoreFile.exists()) {
+                signingConfigs.getByName("fixedLocalKey")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 
@@ -61,12 +71,19 @@ android {
             pickFirsts += listOf("**/libc++_shared.so")
         }
         resources {
+            pickFirsts += listOf(
+                "META-INF/versions/9/OSGI-INF/MANIFEST.MF",
+                "**/OSGI-INF/MANIFEST.MF"
+            )
             excludes += listOf(
                 "/META-INF/{AL2.0,LGPL2.1}",
                 "/META-INF/DEPENDENCIES",
                 "/META-INF/INDEX.LIST",
                 "/META-INF/LICENSE*",
                 "/META-INF/NOTICE*",
+                "/META-INF/*.SF",
+                "/META-INF/*.DSA",
+                "/META-INF/*.RSA",
                 "META-INF/*.SF",
                 "META-INF/*.DSA",
                 "META-INF/*.RSA"
@@ -92,4 +109,5 @@ dependencies {
     implementation(libs.pdfbox.android)
     implementation(libs.mlkit.text.recognition)
     implementation(libs.mlkit.image.labeling)
+    implementation(libs.play.services.tasks)
 }

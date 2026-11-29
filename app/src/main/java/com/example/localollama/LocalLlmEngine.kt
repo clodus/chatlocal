@@ -43,7 +43,6 @@ class LocalLlmEngine(private val context: Context) {
     private var lastTopK = 40
 
     companion object {
-        // Garde une marge sûre pour les modèles exportés avec cache KV de 1280 tokens (ekv1280)
         private const val MAX_SAFE_SESSION_CHARS = 3600
     }
 
@@ -65,8 +64,8 @@ class LocalLlmEngine(private val context: Context) {
             val targetFile = File(modelsDir, fileName)
             if (targetFile.exists() && targetFile.length() > 0L) continue
 
-            onProgress("Extraction hors-ligne de $fileName...")
-            context.assets.open("models/$fileName").use { input ->
+            onProgress("Extraction hors-ligne de ${fileName}...")
+            context.assets.open("models/${fileName}").use { input ->
                 FileOutputStream(targetFile).use { output ->
                     val buffer = ByteArray(256 * 1024)
                     var bytesRead: Int
@@ -80,7 +79,7 @@ class LocalLlmEngine(private val context: Context) {
 
     suspend fun importModelFromUri(uri: Uri, onProgress: (Int) -> Unit): File = withContext(Dispatchers.IO) {
         val rawName = resolveFileName(uri) ?: "model_${System.currentTimeMillis()}.task"
-        val fileName = if (isSupportedModelFile(rawName)) rawName else "$rawName.task"
+        val fileName = if (isSupportedModelFile(rawName)) rawName else "${rawName}.task"
         val destFile = File(modelsDir, fileName)
 
         val totalSize = context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
@@ -149,9 +148,6 @@ class LocalLlmEngine(private val context: Context) {
         sessionDirty = false
     }
 
-    /**
-     * Arrête immédiatement la génération en cours (Bouton Stop).
-     */
     fun cancelGeneration() {
         activeCancelFlag.set(true)
         sessionDirty = true
@@ -225,7 +221,6 @@ class LocalLlmEngine(private val context: Context) {
 
         awaitClose {
             if (!doneLatch.await(50, TimeUnit.MILLISECONDS)) {
-                // Si le collecteur s'arrête avant la fin (ex: bouton Stop), marquer la session à reconstruire
                 sessionDirty = true
             }
         }

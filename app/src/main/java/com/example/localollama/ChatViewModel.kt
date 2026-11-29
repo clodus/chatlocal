@@ -35,7 +35,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private fun initializeApp() {
         viewModelScope.launch {
             try {
-                // 1. Charger l'historique des conversations locales
                 var conversations = historyDb.listConversations()
                 val activeConv = if (conversations.isEmpty()) {
                     val created = historyDb.createConversation("Nouvelle discussion")
@@ -54,7 +53,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
 
-                // 2. Extraire et charger le modèle LLM hors-ligne
                 engine.extractBundledAssetsIfNeeded { msg ->
                     _uiState.update { it.copy(statusText = msg) }
                 }
@@ -92,7 +90,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val state = _uiState.value
                 engine.loadModel(modelFile, state.temperature, state.topK)
-                // Forcer la réhydratation de l'historique au prochain message
                 sessionConversationId = null
                 _uiState.update {
                     it.copy(
@@ -118,7 +115,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             stopGeneration()
             val current = _uiState.value
-            // Si la conversation actuelle est déjà vide, inutile d'en recréer une autre
             if (current.messages.isEmpty() && current.currentConversationId != null) {
                 _uiState.update { it.copy(error = null, pendingAttachment = null) }
                 return@launch
@@ -237,9 +233,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearPendingAttachment() {
-        val pending = _uiState.value.pendingAttachment
-        if (pending?.localPreviewPath != null) {
-            runCatching { File(pending.localPreviewPath).delete() }
+        _uiState.value.pendingAttachment?.localPreviewPath?.let { path ->
+            runCatching { File(path).delete() }
         }
         _uiState.update { it.copy(pendingAttachment = null) }
     }
@@ -250,7 +245,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(isBusy = true, statusText = "Copie du modèle (0%)...", error = null) }
             try {
                 val importedFile = engine.importModelFromUri(uri) { percent ->
-                    _uiState.update { it.copy(statusText = "Copie du modèle ($percent%)...") }
+                    _uiState.update { it.copy(statusText = "Copie du modèle (${percent}%)...") }
                 }
                 val updatedList = engine.listInstalledModels()
                 _uiState.update { it.copy(installedModels = updatedList) }
@@ -282,9 +277,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /**
-     * Interrompt immédiatement la génération en cours (Bouton Stop).
-     */
     fun stopGeneration() {
         if (!_uiState.value.isGenerating && generationJob == null) return
         engine.cancelGeneration()
@@ -309,7 +301,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val convId = state.currentConversationId ?: historyDb.createConversation("Nouvelle discussion").id
         val previousMessages = state.messages
 
-        // Générer automatiquement un titre pertinent au 1er message de la discussion
         if (previousMessages.isEmpty()) {
             val baseTitle = if (rawUserInput.isNotBlank()) {
                 rawUserInput.trim()
@@ -455,9 +446,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun buildTurnInput(userText: String, attachmentContext: String?): String {
         return if (!attachmentContext.isNullOrBlank()) {
-            "$attachmentContext
-
-Question de l'utilisateur : $userText"
+            "${attachmentContext}\n\nQuestion de l'utilisateur : ${userText}"
         } else {
             userText
         }
@@ -470,38 +459,32 @@ Question de l'utilisateur : $userText"
     ): String {
         val sb = StringBuilder()
         if (systemPrompt.isNotBlank()) {
-            sb.append("Instructions système : ").append(systemPrompt.trim()).append("
-
-")
+            sb.append("Instructions système : ").append(systemPrompt.trim()).append("\n\n")
         }
 
-        // Garder une fenêtre glissante des échanges précédents (~1800 caractères max)
         if (history.isNotEmpty()) {
             val recentTurns = mutableListOf<String>()
             var usedChars = 0
             for (msg in history.asReversed()) {
                 if (msg.content.isBlank()) continue
                 val role = if (msg.isUser) "Utilisateur" else "Assistant"
-                val extra = if (msg.isUser && !msg.extractedContext.isNullOrBlank()) {
-                    "${msg.extractedContext.take(700)}
-"
+                val ctx = msg.extractedContext
+                val extra = if (msg.isUser && !ctx.isNullOrBlank()) {
+                    "${ctx.take(700)}\n"
                 } else {
                     ""
                 }
-                val entry = "$role : $extra${msg.content.take(700)}"
+                val entry = "${role} : ${extra}${msg.content.take(700)}"
                 if (usedChars + entry.length > 1800) break
                 recentTurns.add(entry)
                 usedChars += entry.length
             }
             if (recentTurns.isNotEmpty()) {
-                sb.append("Historique récent de la conversation :
-")
+                sb.append("Historique récent de la conversation :\n")
                 for (turn in recentTurns.asReversed()) {
-                    sb.append(turn).append("
-")
+                    sb.append(turn).append("\n")
                 }
-                sb.append("
-")
+                sb.append("\n")
             }
         }
 

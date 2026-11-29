@@ -69,7 +69,6 @@ fun LocalOllamaApp(viewModel: ChatViewModel = viewModel()) {
     val coroutineScope = rememberCoroutineScope()
     val listState = rememberLazyListState()
 
-    // Détection précise du glissement manuel pour ne pas bloquer l'utilisateur s'il remonte lire
     val isUserDragging by listState.interactionSource.collectIsDraggedAsState()
     var autoScrollEnabled by remember { mutableStateOf(true) }
 
@@ -81,12 +80,10 @@ fun LocalOllamaApp(viewModel: ChatViewModel = viewModel()) {
         }
     }
 
-    // Réactiver le suivi automatique vers le bas à chaque nouveau message ou changement de discussion
     LaunchedEffect(uiState.currentConversationId, uiState.messages.size) {
         autoScrollEnabled = true
     }
 
-    // Défilement instantané jusqu'à l'ancre tout en bas à chaque nouveau jeton généré
     val lastMsgContent = uiState.messages.lastOrNull()?.content
     val lastMsgStats = uiState.messages.lastOrNull()?.stats
     LaunchedEffect(
@@ -99,7 +96,7 @@ fun LocalOllamaApp(viewModel: ChatViewModel = viewModel()) {
         if (autoScrollEnabled && uiState.messages.isNotEmpty()) {
             val bottomAnchorIndex = uiState.messages.size
             listState.scrollToItem(bottomAnchorIndex)
-            withFrameNanos { }
+            withFrameNanos { _ -> }
             if (autoScrollEnabled && uiState.messages.isNotEmpty()) {
                 listState.scrollToItem(uiState.messages.size)
             }
@@ -268,8 +265,7 @@ fun LocalOllamaApp(viewModel: ChatViewModel = viewModel()) {
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
-                                            text = "Modèle local prêt (100 % hors-ligne).
-Posez une question ou joignez une image / un PDF avec le bouton + !",
+                                            text = "Modèle local prêt (100 % hors-ligne).\nPosez une question ou joignez une image / un PDF avec le bouton + !",
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -284,13 +280,11 @@ Posez une question ou joignez une image / un PDF avec le bouton + !",
                                 )
                             }
 
-                            // Ancre de bas de liste garantissant que le défilement suit toute la hauteur de la bulle IA
                             item(key = "bottom_anchor") {
                                 Spacer(modifier = Modifier.height(2.dp))
                             }
                         }
 
-                        // Bouton flottant pour redescendre si l'utilisateur a remonté la conversation
                         if (!autoScrollEnabled && listState.canScrollForward && uiState.messages.isNotEmpty()) {
                             SmallFloatingActionButton(
                                 onClick = {
@@ -316,7 +310,6 @@ Posez une question ou joignez une image / un PDF avec le bouton + !",
                     }
                 }
 
-                // Barre inférieure : Aperçu pièce jointe + Saisie + Bouton Envoyer / Stop
                 Surface(
                     tonalElevation = 3.dp,
                     modifier = Modifier.fillMaxWidth()
@@ -400,7 +393,6 @@ Posez une question ou joignez une image / un PDF avec le bouton + !",
                             Spacer(modifier = Modifier.width(8.dp))
 
                             if (uiState.isGenerating) {
-                                // Bouton STOP immédiat pendant la génération
                                 FilledIconButton(
                                     onClick = { viewModel.stopGeneration() },
                                     colors = IconButtonDefaults.filledIconButtonColors(
@@ -440,7 +432,6 @@ Posez une question ou joignez une image / un PDF avec le bouton + !",
         }
     }
 
-    // Tiroir bas de gestion des modèles locaux
     if (showModelSheet) {
         ModalBottomSheet(onDismissRequest = { showModelSheet = false }) {
             Column(
@@ -481,7 +472,7 @@ Posez une question ou joignez une image / un PDF avec le bouton + !",
                         val sizeMb = file.length() / (1024 * 1024)
                         ListItem(
                             headlineContent = { Text(file.name, fontWeight = FontWeight.Medium) },
-                            supportingContent = { Text("$sizeMb Mo • Stockage local") },
+                            supportingContent = { Text("${sizeMb} Mo • Stockage local") },
                             leadingContent = {
                                 if (isSelected) {
                                     Icon(
@@ -510,7 +501,6 @@ Posez une question ou joignez une image / un PDF avec le bouton + !",
         }
     }
 
-    // Boîte de dialogue pour renommer une discussion
     conversationToRename?.let { target ->
         var newTitle by remember(target.id) { mutableStateOf(target.title) }
         AlertDialog(
@@ -541,7 +531,6 @@ Posez une question ou joignez une image / un PDF avec le bouton + !",
         )
     }
 
-    // Paramètres du modèle (System Prompt, Température, Top-K)
     if (showSettingsDialog) {
         var sysPrompt by remember { mutableStateOf(uiState.systemPrompt) }
         var temp by remember { mutableFloatStateOf(uiState.temperature) }
@@ -822,11 +811,11 @@ fun MessageBubble(message: ChatMessage, isStreaming: Boolean) {
                 .background(bgColor)
                 .padding(12.dp)
         ) {
-            // Affichage de l'image jointe ou du badge document dans la bulle
+            val attachName = message.attachmentName
             if (attachedBitmap != null) {
                 Image(
                     bitmap = attachedBitmap,
-                    contentDescription = message.attachmentName,
+                    contentDescription = attachName,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -834,14 +823,14 @@ fun MessageBubble(message: ChatMessage, isStreaming: Boolean) {
                         .clip(RoundedCornerShape(10.dp))
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-            } else if (!message.attachmentName.isNullOrBlank()) {
+            } else if (!attachName.isNullOrBlank()) {
                 Surface(
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.35f),
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "📄 ${message.attachmentName}",
+                        text = "📄 ${attachName}",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Medium,
                         color = textColor,

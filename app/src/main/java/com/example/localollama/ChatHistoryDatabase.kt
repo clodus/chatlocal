@@ -106,7 +106,6 @@ class ChatHistoryDatabase(context: Context) :
     }
 
     fun deleteConversation(id: String) {
-        // Nettoyer les miniatures locales associées avant suppression
         readableDatabase.rawQuery(
             "SELECT attachment_preview_path FROM messages WHERE conversation_id = ? AND attachment_preview_path IS NOT NULL",
             arrayOf(id)

@@ -3,7 +3,10 @@ package com.example.localollama
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Matrix
+import android.graphics.pdf.PdfRenderer
 import android.media.ExifInterface
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -71,12 +74,7 @@ class AttachmentProcessor(private val context: Context) {
         val inputImage = InputImage.fromBitmap(bitmap, 0)
 
         // 1. Reconnaissance optique de caractères (OCR 100% hors-ligne)
-        val ocrText = runCatching {
-            val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-            val visionText = recognizer.process(inputImage).awaitResult()
-            recognizer.close()
-            visionText.text.trim()
-        }.getOrDefault("")
+        val ocrText = runOcrOnBitmap(bitmap)
 
         // 2. Détection d'objets et de scène visuelle (100% hors-ligne)
         val labelsList = runCatching {
@@ -96,25 +94,21 @@ class AttachmentProcessor(private val context: Context) {
 
         val contextBuilder = StringBuilder()
         contextBuilder.append("[Image jointe : ").append(fileName)
-            .append(" (").append(width).append("x").append(height).append(" px)]
-")
+            .append(" (").append(width).append("x").append(height).append(" px)]\n")
 
         if (labelsList.isNotEmpty()) {
             contextBuilder.append("Éléments visuels détectés : ")
                 .append(labelsList.joinToString(", "))
-                .append("
-")
+                .append("\n")
         }
 
         if (ocrText.isNotBlank()) {
             val trimmedOcr = if (ocrText.length > MAX_EXTRACTED_CHARS) {
-                ocrText.take(MAX_EXTRACTED_CHARS) + "
-...[texte tronqué]"
+                ocrText.take(MAX_EXTRACTED_CHARS) + "\n...[texte tronqué]"
             } else {
                 ocrText
             }
-            contextBuilder.append("Texte détecté dans l'image (OCR) :
-")
+            contextBuilder.append("Texte détecté dans l'image (OCR) :\n")
                 .append(trimmedOcr)
         } else {
             contextBuilder.append("Aucun texte imprimé détecté dans l'image.")
@@ -140,7 +134,7 @@ class AttachmentProcessor(private val context: Context) {
         )
     }
 
-    private fun processDocument(
+    private suspend fun processDocument(
         uri: Uri,
         fileName: String,
         mimeType: String,
@@ -155,7 +149,7 @@ class AttachmentProcessor(private val context: Context) {
                     PDFBoxResourceLoader.init(context.applicationContext)
                 }
                 var pageCount = 0
-                rawText = context.contentResolver.openInputStream(uri)?.use { input ->
+                val strippedText = context.contentResolver.openInputStream(uri)?.use { input ->
                     PDDocument.load(input).use { pdf ->
                         pageCount = pdf.numberOfPages
                         val maxPages = minOf(pageCount, 20)
@@ -167,7 +161,14 @@ class AttachmentProcessor(private val context: Context) {
                     }
                 } ?: throw IllegalStateException("Impossible d'ouvrir le fichier PDF.")
 
-                docBadge = "PDF • $pageCount page(s)"
+                if (strippedText.isNotBlank()) {
+                    rawText = strippedText
+                    docBadge = "PDF • ${pageCount} page(s)"
+                } else {
+                    val ocrPdfText = extractScannedPdfViaOcr(uri, maxPages = 3)
+                    rawText = ocrPdfText
+                    docBadge = "PDF scanné (OCR) • ${pageCount} page(s)"
+                }
             }
 
             lowerName.endsWith(".docx") ||
@@ -179,28 +180,26 @@ class AttachmentProcessor(private val context: Context) {
             else -> {
                 rawText = readPlainText(uri).trim()
                 val ext = fileName.substringAfterLast('.', "TXT").uppercase(Locale.ROOT).take(6)
-                docBadge = "Fichier $ext"
+                docBadge = "Fichier ${ext}"
             }
         }
 
         if (rawText.isBlank()) {
             throw IllegalStateException(
-                "Aucun texte lisible n'a pu être extrait de $fileName (s'il s'agit d'un scan image, importez-le comme image pour activer l'OCR)."
+                "Aucun texte lisible n'a pu être extrait de ${fileName}."
             )
         }
 
         val wasTruncated = rawText.length > MAX_EXTRACTED_CHARS
         val clipped = if (wasTruncated) {
-            rawText.take(MAX_EXTRACTED_CHARS) + "
-...[Document tronqué à $MAX_EXTRACTED_CHARS caractères pour tenir dans la mémoire du LLM local]"
+            rawText.take(MAX_EXTRACTED_CHARS) +
+                    "\n...[Document tronqué à ${MAX_EXTRACTED_CHARS} caractères pour tenir dans la mémoire du LLM local]"
         } else {
             rawText
         }
 
-        val formattedContext = "[Document joint : $fileName ($docBadge)]
-Contenu extrait :
-$clipped"
-        val summary = "$docBadge • ${rawText.length} caractères extraits"
+        val formattedContext = "[Document joint : ${fileName} (${docBadge})]\nContenu extrait :\n${clipped}"
+        val summary = "${docBadge} • ${rawText.length} caractères extraits"
 
         return PendingAttachment(
             name = fileName,
@@ -209,6 +208,53 @@ $clipped"
             extractedContext = formattedContext,
             summaryBadge = summary
         )
+    }
+
+    private suspend fun runOcrOnBitmap(bitmap: Bitmap): String {
+        return runCatching {
+            val inputImage = InputImage.fromBitmap(bitmap, 0)
+            val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+            val visionText = recognizer.process(inputImage).awaitResult()
+            recognizer.close()
+            visionText.text.trim()
+        }.getOrDefault("")
+    }
+
+    private suspend fun extractScannedPdfViaOcr(uri: Uri, maxPages: Int): String {
+        val pfd = context.contentResolver.openFileDescriptor(uri, "r") ?: return ""
+        val sb = StringBuilder()
+        try {
+            val renderer = PdfRenderer(pfd)
+            try {
+                val count = minOf(renderer.pageCount, maxPages)
+                for (i in 0 until count) {
+                    val page = renderer.openPage(i)
+                    try {
+                        val width = (page.width * 2).coerceIn(600, 1600)
+                        val height = (page.height * 2).coerceIn(600, 2200)
+                        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                        Canvas(bmp).drawColor(Color.WHITE)
+                        page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        val pageText = runOcrOnBitmap(bmp)
+                        bmp.recycle()
+                        if (pageText.isNotBlank()) {
+                            sb.append("--- Page ").append(i + 1).append(" ---\n")
+                                .append(pageText).append("\n")
+                        }
+                    } finally {
+                        page.close()
+                    }
+                    if (sb.length >= MAX_EXTRACTED_CHARS) break
+                }
+            } finally {
+                renderer.close()
+            }
+        } catch (_: Exception) {
+            // Ignorer si le descripteur ne supporte pas le rendu natif
+        } finally {
+            runCatching { pfd.close() }
+        }
+        return sb.toString().trim()
     }
 
     private fun extractDocxText(uri: Uri): String {
@@ -225,8 +271,7 @@ $clipped"
                             if (event == XmlPullParser.START_TAG && (parser.name == "t" || parser.name == "w:t")) {
                                 sb.append(parser.nextText())
                             } else if (event == XmlPullParser.END_TAG && (parser.name == "p" || parser.name == "w:p")) {
-                                sb.append('
-')
+                                sb.append('\n')
                             }
                             if (sb.length > MAX_EXTRACTED_CHARS * 2) break
                             event = parser.next()
