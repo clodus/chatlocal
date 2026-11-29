@@ -15,8 +15,10 @@ data class Conversation(
 )
 
 data class LlmSettings(
-    val serverUrl: String = "http://127.0.0.1:11434",
-    val modelName: String = "llama3.2",
-    val systemPrompt: String = "Tu es un assistant IA local utile, clair et précis. Réponds en français.",
+    val modelPath: String = "",
+    val backend: String = "AUTO", // "AUTO", "GPU", "CPU"
+    val maxTokens: Int = 1024,
+    val temperature: Float = 0.7f,
+    val systemPrompt: String = "Tu es un assistant IA utile, clair et précis. Réponds en français.",
     val speakResponses: Boolean = false
 )

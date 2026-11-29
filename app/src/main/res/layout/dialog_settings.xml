@@ -12,49 +12,132 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/server_url_label"
+            android:text="@string/model_path_label"
             android:textColor="@color/text_secondary"
             android:textSize="13sp" />
 
         <EditText
-            android:id="@+id/serverUrlInput"
+            android:id="@+id/modelPathInput"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:hint="http://127.0.0.1:11434"
-            android:inputType="textUri"
-            android:textColor="@color/text_primary" />
+            android:hint="@string/model_path_hint"
+            android:inputType="textNoSuggestions|textMultiLine"
+            android:maxLines="3"
+            android:textColor="@color/text_primary"
+            android:textSize="14sp" />
 
         <com.google.android.material.button.MaterialButton
-            android:id="@+id/detectModelsButton"
+            android:id="@+id/browseTaskButton"
             style="@style/Widget.Material3.Button.OutlinedButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:text="@string/fetch_models_btn"
+            android:text="@string/browse_task_btn"
             android:textAllCaps="false" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/grantStorageButton"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="@string/grant_storage_btn"
+            android:textAllCaps="false"
+            android:visibility="gone" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
-            android:text="@string/model_name_label"
+            android:text="@string/backend_label"
             android:textColor="@color/text_secondary"
             android:textSize="13sp" />
 
-        <EditText
-            android:id="@+id/modelNameInput"
+        <RadioGroup
+            android:id="@+id/backendRadioGroup"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:hint="llama3.2"
-            android:inputType="textNoSuggestions"
-            android:textColor="@color/text_primary" />
+            android:orientation="vertical">
+
+            <RadioButton
+                android:id="@+id/radioBackendAuto"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/backend_auto"
+                android:textColor="@color/text_primary" />
+
+            <RadioButton
+                android:id="@+id/radioBackendGpu"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/backend_gpu"
+                android:textColor="@color/text_primary" />
+
+            <RadioButton
+                android:id="@+id/radioBackendCpu"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/backend_cpu"
+                android:textColor="@color/text_primary" />
+        </RadioGroup>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/max_tokens_label"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp" />
+
+                <EditText
+                    android:id="@+id/maxTokensInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="number"
+                    android:textColor="@color/text_primary" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/temperature_label"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp" />
+
+                <EditText
+                    android:id="@+id/temperatureInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="numberDecimal"
+                    android:textColor="@color/text_primary" />
+            </LinearLayout>
+        </LinearLayout>
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
+            android:layout_marginTop="12dp"
             android:text="@string/system_prompt_label"
             android:textColor="@color/text_secondary"
             android:textSize="13sp" />
@@ -64,16 +147,16 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:hint="Tu es un assistant utile et concis en français."
+            android:hint="Réponds en français de façon claire et concise."
             android:inputType="textCapSentences|textMultiLine"
-            android:maxLines="4"
+            android:maxLines="3"
             android:textColor="@color/text_primary" />
 
         <com.google.android.material.materialswitch.MaterialSwitch
             android:id="@+id/ttsSwitch"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
+            android:layout_marginTop="12dp"
             android:text="@string/tts_toggle_label"
             android:textColor="@color/text_primary" />
 

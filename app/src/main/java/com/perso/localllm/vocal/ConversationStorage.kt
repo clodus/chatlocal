@@ -8,16 +8,18 @@ import java.util.UUID
 
 class ConversationStorage(context: Context) {
 
-    private val prefs = context.getSharedPreferences("localllm_prefs", Context.MODE_PRIVATE)
-    private val historyFile = File(context.filesDir, "conversations_v2.json")
+    private val prefs = context.getSharedPreferences("localllm_task_prefs", Context.MODE_PRIVATE)
+    private val historyFile = File(context.filesDir, "conversations_task_v3.json")
 
     fun loadSettings(): LlmSettings {
         return LlmSettings(
-            serverUrl = prefs.getString("server_url", "http://127.0.0.1:11434") ?: "http://127.0.0.1:11434",
-            modelName = prefs.getString("model_name", "llama3.2") ?: "llama3.2",
+            modelPath = prefs.getString("model_path", "") ?: "",
+            backend = prefs.getString("backend", "AUTO") ?: "AUTO",
+            maxTokens = prefs.getInt("max_tokens", 1024).coerceIn(128, 8192),
+            temperature = prefs.getFloat("temperature", 0.7f).coerceIn(0.0f, 2.0f),
             systemPrompt = prefs.getString(
                 "system_prompt",
-                "Tu es un assistant IA local utile, clair et précis. Réponds en français."
+                "Tu es un assistant IA utile, clair et précis. Réponds en français."
             ) ?: "",
             speakResponses = prefs.getBoolean("speak_responses", false)
         )
@@ -25,8 +27,10 @@ class ConversationStorage(context: Context) {
 
     fun saveSettings(settings: LlmSettings) {
         prefs.edit()
-            .putString("server_url", settings.serverUrl.trim())
-            .putString("model_name", settings.modelName.trim())
+            .putString("model_path", settings.modelPath.trim())
+            .putString("backend", settings.backend)
+            .putInt("max_tokens", settings.maxTokens.coerceIn(128, 8192))
+            .putFloat("temperature", settings.temperature.coerceIn(0.0f, 2.0f))
             .putString("system_prompt", settings.systemPrompt.trim())
             .putBoolean("speak_responses", settings.speakResponses)
             .apply()

@@ -5,7 +5,11 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import android.view.LayoutInflater
@@ -13,6 +17,7 @@ import android.view.View
 import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.LinearLayout
+import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -28,6 +33,7 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.materialswitch.MaterialSwitch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import java.io.File
 import java.util.Locale
 import java.util.UUID
 
@@ -37,6 +43,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var chatTitleText: TextView
     private lateinit var modelSubtitleText: TextView
     private lateinit var listeningBanner: TextView
+    private lateinit var loadingModelBanner: TextView
     private lateinit var emptyStateLayout: LinearLayout
     private lateinit var messagesRecyclerView: RecyclerView
     private lateinit var conversationsRecyclerView: RecyclerView
@@ -52,11 +59,40 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var messageAdapter: MessageAdapter
     private lateinit var conversationAdapter: ConversationAdapter
     private lateinit var voiceHelper: VoiceDictationHelper
+    private lateinit var llmEngine: TaskLlmEngine
 
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var generationJob: Job? = null
+    private var modelLoadJob: Job? = null
     private var textBeforeDictation: String = ""
+
+    // Reference vers le champ de chemin lorsque la boite de dialogue Parametres est ouverte
+    private var activeDialogPathInput: EditText? = null
+
+    private val pickTaskFileLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+            if (uri != null) {
+                Toast.makeText(this, "Préparation du fichier .task…", Toast.LENGTH_SHORT).show()
+                lifecycleScope.launch {
+                    val res = llmEngine.resolveOrImportPickedUri(uri)
+                    res.onSuccess { resolvedPath ->
+                        activeDialogPathInput?.setText(resolvedPath)
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Chemin sélectionné : ${File(resolvedPath).name}",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }.onFailure { err ->
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Erreur fichier : ${err.localizedMessage}",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            }
+        }
 
     private val systemSpeechDialogLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -88,6 +124,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         settings = storage.loadSettings()
         conversations = storage.loadConversations()
         currentConversation = conversations.first()
+        llmEngine = TaskLlmEngine(applicationContext)
 
         tts = TextToSpeech(this, this)
 
@@ -95,6 +132,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         setupAdapters()
         setupVoiceDictation()
         refreshConversationView()
+
+        if (settings.modelPath.isNotBlank()) {
+            triggerModelLoadInBackground()
+        }
     }
 
     private fun bindViews() {
@@ -102,6 +143,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         chatTitleText = findViewById(R.id.chatTitleText)
         modelSubtitleText = findViewById(R.id.modelSubtitleText)
         listeningBanner = findViewById(R.id.listeningBanner)
+        loadingModelBanner = findViewById(R.id.loadingModelBanner)
         emptyStateLayout = findViewById(R.id.emptyStateLayout)
         messagesRecyclerView = findViewById(R.id.messagesRecyclerView)
         conversationsRecyclerView = findViewById(R.id.conversationsRecyclerView)
@@ -117,7 +159,16 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             showSettingsDialog()
         }
 
+        findViewById<LinearLayout>(R.id.headerTitleContainer).setOnClickListener {
+            showSettingsDialog()
+        }
+
+        findViewById<MaterialButton>(R.id.emptyConfigureButton).setOnClickListener {
+            showSettingsDialog()
+        }
+
         findViewById<MaterialButton>(R.id.newChatButton).setOnClickListener {
+            generationJob?.cancel()
             val fresh = storage.createBlankConversation()
             conversations.add(0, fresh)
             currentConversation = fresh
@@ -250,14 +301,58 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         promptInput.setSelection(combined.length)
     }
 
+    private fun triggerModelLoadInBackground() {
+        modelLoadJob?.cancel()
+        val normalized = llmEngine.normalizePath(settings.modelPath)
+        if (normalized.isEmpty()) {
+            modelSubtitleText.text = getString(R.string.no_model_subtitle)
+            loadingModelBanner.visibility = View.GONE
+            return
+        }
+
+        val shortName = File(normalized).name
+        modelSubtitleText.text = "Chargement : $shortName…"
+        loadingModelBanner.visibility = View.VISIBLE
+
+        modelLoadJob = lifecycleScope.launch {
+            val res = llmEngine.loadOrReloadModel(settings)
+            loadingModelBanner.visibility = View.GONE
+            res.onSuccess { loadedName ->
+                modelSubtitleText.text = "✅ $loadedName (${settings.backend})"
+                Toast.makeText(this@MainActivity, "Modèle $loadedName prêt !", Toast.LENGTH_SHORT).show()
+            }.onFailure { err ->
+                modelSubtitleText.text = "⚠️ Modèle non chargé ($shortName) — voir ⚙️"
+                Toast.makeText(
+                    this@MainActivity,
+                    err.localizedMessage ?: "Impossible de charger le fichier .task",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
     private fun refreshConversationView() {
         chatTitleText.text = currentConversation.title
-        modelSubtitleText.text = "${settings.modelName} • ${settings.serverUrl}"
+        updateSubtitleText()
         messageAdapter = MessageAdapter(currentConversation.messages)
         messagesRecyclerView.adapter = messageAdapter
         updateEmptyState()
         if (currentConversation.messages.isNotEmpty()) {
             messagesRecyclerView.scrollToPosition(currentConversation.messages.size - 1)
+        }
+    }
+
+    private fun updateSubtitleText() {
+        val normalized = llmEngine.normalizePath(settings.modelPath)
+        if (normalized.isEmpty()) {
+            modelSubtitleText.text = getString(R.string.no_model_subtitle)
+        } else {
+            val shortName = File(normalized).name
+            if (llmEngine.isModelReady(settings)) {
+                modelSubtitleText.text = "✅ $shortName (${settings.backend})"
+            } else {
+                modelSubtitleText.text = "$shortName (appuyez sur ⚙️ pour vérifier)"
+            }
         }
     }
 
@@ -278,6 +373,16 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         val text = promptInput.text.toString().trim()
         if (text.isEmpty()) return
+
+        if (settings.modelPath.isBlank()) {
+            Toast.makeText(
+                this,
+                "Veuillez d'abord indiquer le chemin de votre fichier .task.",
+                Toast.LENGTH_LONG
+            ).show()
+            showSettingsDialog()
+            return
+        }
 
         promptInput.setText("")
         textBeforeDictation = ""
@@ -310,27 +415,35 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         updateSendButtonState(isGenerating = true)
 
         val historySnapshot = currentConversation.messages.dropLast(1)
+        val convId = currentConversation.id
 
         generationJob = lifecycleScope.launch {
-            val result = LocalLlmClient.streamChat(
+            if (!llmEngine.isModelReady(settings)) {
+                loadingModelBanner.visibility = View.VISIBLE
+            }
+            val result = llmEngine.generateStreamingReply(
                 settings = settings,
-                history = historySnapshot,
-                onToken = { token ->
+                conversationId = convId,
+                historyIncludingLatestUser = historySnapshot,
+                onPartialToken = { chunk ->
                     runOnUiThread {
-                        assistantMsg.content += token
+                        loadingModelBanner.visibility = View.GONE
+                        assistantMsg.content += chunk
                         messageAdapter.notifyItemChanged(assistantIndex)
                         messagesRecyclerView.scrollToPosition(assistantIndex)
                     }
                 }
             )
+            loadingModelBanner.visibility = View.GONE
+            updateSubtitleText()
 
             result.onFailure { err ->
                 if (assistantMsg.content.isBlank()) {
-                    val detail = err.localizedMessage ?: "Serveur injoignable"
+                    val detail = err.localizedMessage ?: "Erreur d'exécution MediaPipe"
                     assistantMsg.content =
-                        "⚠️ Connexion au modèle local impossible (${settings.serverUrl}).\n" +
-                        "Détail : $detail.\n\n" +
-                        "Vérifiez l'adresse et le modèle via l'icône ⚙️ en haut à droite."
+                        "⚠️ Impossible d'exécuter le modèle .task.\n" +
+                        "$detail\n\n" +
+                        "Vérifiez le chemin du fichier .task et l'accélération (Auto / GPU / CPU) via l'icône ⚙️."
                     messageAdapter.notifyItemChanged(assistantIndex)
                 }
             }
@@ -347,61 +460,90 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private fun showSettingsDialog() {
         val dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_settings, null)
-        val urlInput = dialogView.findViewById<EditText>(R.id.serverUrlInput)
-        val modelInput = dialogView.findViewById<EditText>(R.id.modelNameInput)
+        val pathInput = dialogView.findViewById<EditText>(R.id.modelPathInput)
+        val browseBtn = dialogView.findViewById<MaterialButton>(R.id.browseTaskButton)
+        val grantStorageBtn = dialogView.findViewById<MaterialButton>(R.id.grantStorageButton)
+        val backendGroup = dialogView.findViewById<RadioGroup>(R.id.backendRadioGroup)
+        val maxTokensInput = dialogView.findViewById<EditText>(R.id.maxTokensInput)
+        val tempInput = dialogView.findViewById<EditText>(R.id.temperatureInput)
         val sysInput = dialogView.findViewById<EditText>(R.id.systemPromptInput)
         val ttsSwitch = dialogView.findViewById<MaterialSwitch>(R.id.ttsSwitch)
-        val detectBtn = dialogView.findViewById<MaterialButton>(R.id.detectModelsButton)
 
-        urlInput.setText(settings.serverUrl)
-        modelInput.setText(settings.modelName)
+        activeDialogPathInput = pathInput
+
+        val defaultSuggestedPath = if (settings.modelPath.isNotBlank()) {
+            settings.modelPath
+        } else {
+            "/storage/emulated/0/Download/"
+        }
+        pathInput.setText(defaultSuggestedPath)
+        pathInput.setSelection(pathInput.text.length)
+
+        when (settings.backend) {
+            "GPU" -> backendGroup.check(R.id.radioBackendGpu)
+            "CPU" -> backendGroup.check(R.id.radioBackendCpu)
+            else -> backendGroup.check(R.id.radioBackendAuto)
+        }
+
+        maxTokensInput.setText(settings.maxTokens.toString())
+        tempInput.setText(settings.temperature.toString())
         sysInput.setText(settings.systemPrompt)
         ttsSwitch.isChecked = settings.speakResponses
 
-        detectBtn.setOnClickListener {
-            val candidateUrl = urlInput.text.toString().trim()
-            detectBtn.isEnabled = false
-            detectBtn.text = "Recherche en cours…"
-            lifecycleScope.launch {
-                val res = LocalLlmClient.fetchAvailableModels(candidateUrl)
-                detectBtn.isEnabled = true
-                detectBtn.text = getString(R.string.fetch_models_btn)
-                res.onSuccess { models ->
-                    if (models.isEmpty()) {
-                        Toast.makeText(this@MainActivity, "Aucun modèle trouvé sur ce serveur.", Toast.LENGTH_SHORT).show()
-                    } else {
-                        AlertDialog.Builder(this@MainActivity)
-                            .setTitle("Choisir un modèle détecté")
-                            .setItems(models.toTypedArray()) { _, which ->
-                                modelInput.setText(models[which])
-                            }
-                            .show()
-                    }
-                }.onFailure { err ->
-                    Toast.makeText(
-                        this@MainActivity,
-                        "Serveur injoignable : ${err.localizedMessage}",
-                        Toast.LENGTH_LONG
-                    ).show()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
+            grantStorageBtn.visibility = View.VISIBLE
+            grantStorageBtn.setOnClickListener {
+                try {
+                    val intent = Intent(
+                        Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                        Uri.parse("package:$packageName")
+                    )
+                    startActivity(intent)
+                } catch (_: Exception) {
+                    val fallback = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+                    startActivity(fallback)
                 }
             }
+        } else {
+            grantStorageBtn.visibility = View.GONE
         }
 
-        AlertDialog.Builder(this)
+        browseBtn.setOnClickListener {
+            pickTaskFileLauncher.launch(arrayOf("*/*"))
+        }
+
+        val dialog = AlertDialog.Builder(this)
             .setTitle(R.string.settings_title)
             .setView(dialogView)
-            .setPositiveButton(R.string.save_btn) { _, _ ->
+            .setPositiveButton(R.string.save_and_load_btn) { _, _ ->
+                val selectedBackend = when (backendGroup.checkedRadioButtonId) {
+                    R.id.radioBackendGpu -> "GPU"
+                    R.id.radioBackendCpu -> "CPU"
+                    else -> "AUTO"
+                }
+                val parsedTokens = maxTokensInput.text.toString().trim().toIntOrNull() ?: 1024
+                val parsedTemp = tempInput.text.toString().trim().replace(',', '.').toFloatOrNull() ?: 0.7f
+
                 settings = LlmSettings(
-                    serverUrl = urlInput.text.toString().trim().ifEmpty { "http://127.0.0.1:11434" },
-                    modelName = modelInput.text.toString().trim().ifEmpty { "llama3.2" },
+                    modelPath = pathInput.text.toString().trim(),
+                    backend = selectedBackend,
+                    maxTokens = parsedTokens.coerceIn(128, 8192),
+                    temperature = parsedTemp.coerceIn(0.0f, 2.0f),
                     systemPrompt = sysInput.text.toString().trim(),
                     speakResponses = ttsSwitch.isChecked
                 )
                 storage.saveSettings(settings)
-                modelSubtitleText.text = "${settings.modelName} • ${settings.serverUrl}"
+                triggerModelLoadInBackground()
             }
             .setNegativeButton(R.string.cancel_btn, null)
-            .show()
+            .create()
+
+        dialog.setOnDismissListener {
+            if (activeDialogPathInput === pathInput) {
+                activeDialogPathInput = null
+            }
+        }
+        dialog.show()
     }
 
     override fun onInit(status: Int) {
@@ -413,7 +555,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         generationJob?.cancel()
+        modelLoadJob?.cancel()
         voiceHelper.release()
+        llmEngine.release()
         tts?.stop()
         tts?.shutdown()
         super.onDestroy()

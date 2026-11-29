@@ -34,6 +34,7 @@
                 android:src="@drawable/ic_menu" />
 
             <LinearLayout
+                android:id="@+id/headerTitleContainer"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginHorizontal="10dp"
@@ -57,6 +58,7 @@
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
                     android:maxLines="1"
+                    android:text="@string/no_model_subtitle"
                     android:textColor="@color/accent_blue"
                     android:textSize="12sp" />
             </LinearLayout>
@@ -86,6 +88,22 @@
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/topBar" />
 
+        <!-- Bandeau visuel pendant le chargement du modele .task -->
+        <TextView
+            android:id="@+id/loadingModelBanner"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:background="#1E3A8A"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="8dp"
+            android:text="@string/loading_model_banner"
+            android:textColor="@color/text_primary"
+            android:textSize="13sp"
+            android:visibility="gone"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/listeningBanner" />
+
         <!-- Etat vide -->
         <LinearLayout
             android:id="@+id/emptyStateLayout"
@@ -97,7 +115,7 @@
             app:layout_constraintBottom_toTopOf="@+id/bottomInputContainer"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/listeningBanner">
+            app:layout_constraintTop_toBottomOf="@id/loadingModelBanner">
 
             <ImageView
                 android:layout_width="64dp"
@@ -122,6 +140,15 @@
                 android:text="@string/empty_state_subtitle"
                 android:textColor="@color/text_secondary"
                 android:textSize="14sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/emptyConfigureButton"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="@string/configure_model_btn"
+                android:textAllCaps="false" />
         </LinearLayout>
 
         <!-- Liste des messages -->
@@ -135,7 +162,7 @@
             app:layout_constraintBottom_toTopOf="@+id/bottomInputContainer"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/listeningBanner" />
+            app:layout_constraintTop_toBottomOf="@id/loadingModelBanner" />
 
         <!-- Zone de saisie + Bouton Micro + Bouton Envoyer -->
         <LinearLayout

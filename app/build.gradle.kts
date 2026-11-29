@@ -14,9 +14,8 @@ android {
         applicationId = "com.perso.localllm.vocal"
         minSdk = 26
         targetSdk = 34
-        // Monte automatiquement a chaque build GitHub Actions (ex: 104, 105, 106...)
-        versionCode = if (runNumber != null) 100 + runNumber else 2
-        versionName = if (runNumber != null) "2.0.$runNumber-vocal" else "2.0.1-vocal"
+        versionCode = if (runNumber != null) 100 + runNumber else 3
+        versionName = if (runNumber != null) "3.0.$runNumber-vocal" else "3.0.0-vocal"
     }
 
     signingConfigs {
@@ -45,6 +44,12 @@ android {
         }
     }
 
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -56,6 +61,7 @@ android {
 }
 
 dependencies {
+    implementation("com.google.mediapipe:tasks-genai:0.10.27")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
