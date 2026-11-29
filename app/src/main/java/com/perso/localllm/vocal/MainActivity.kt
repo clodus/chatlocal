@@ -58,7 +58,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var generationJob: Job? = null
     private var textBeforeDictation: String = ""
 
-    // Fallback boite de dialogue vocale systeme (si SpeechRecognizer direct indisponible)
     private val systemSpeechDialogLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             if (result.resultCode == Activity.RESULT_OK && result.data != null) {
@@ -72,13 +71,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
         }
 
-    // Demande de permission RECORD_AUDIO a l'execution
     private val audioPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) {
                 beginDictationSession()
             } else {
-                // Meme sans permission micro directe, l'intent systeme peut fonctionner
                 launchSystemSpeechDialog()
             }
         }
@@ -329,12 +326,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
             result.onFailure { err ->
                 if (assistantMsg.content.isBlank()) {
+                    val detail = err.localizedMessage ?: "Serveur injoignable"
                     assistantMsg.content =
-                        "⚠️ Connexion au modèle local impossible (${settings.serverUrl}).
-" +
-                        "Détail : ${err.localizedMessage ?: "Serveur injoignable"}.
-
-" +
+                        "⚠️ Connexion au modèle local impossible (${settings.serverUrl}).\n" +
+                        "Détail : $detail.\n\n" +
                         "Vérifiez l'adresse et le modèle via l'icône ⚙️ en haut à droite."
                     messageAdapter.notifyItemChanged(assistantIndex)
                 }

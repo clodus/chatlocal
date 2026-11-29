@@ -6,7 +6,7 @@ import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 
-class ConversationStorage(private val context: Context) {
+class ConversationStorage(context: Context) {
 
     private val prefs = context.getSharedPreferences("localllm_prefs", Context.MODE_PRIVATE)
     private val historyFile = File(context.filesDir, "conversations_v2.json")
@@ -94,7 +94,7 @@ class ConversationStorage(private val context: Context) {
             }
             historyFile.writeText(arr.toString(), Charsets.UTF_8)
         } catch (_: Exception) {
-            // Ignorer les erreurs d'ecriture disque transitoires
+            // Ignorer les erreurs disque transitoires
         }
     }
 

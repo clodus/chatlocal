@@ -2,7 +2,7 @@ package com.perso.localllm.vocal
 
 data class ChatMessage(
     val id: String,
-    val role: String, // "user" ou "assistant"
+    val role: String,
     var content: String,
     val timestamp: Long = System.currentTimeMillis()
 )

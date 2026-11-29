@@ -17,7 +17,6 @@ object LocalLlmClient {
     suspend fun fetchAvailableModels(rawBaseUrl: String): Result<List<String>> = withContext(Dispatchers.IO) {
         val baseUrl = rawBaseUrl.trim().trimEnd('/')
         try {
-            // 1. Essai format Ollama (/api/tags)
             val ollamaUrl = URL("$baseUrl/api/tags")
             val conn = (ollamaUrl.openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
@@ -38,7 +37,6 @@ object LocalLlmClient {
             }
             conn.disconnect()
 
-            // 2. Fallback format OpenAI local (/v1/models)
             val v1Base = if (baseUrl.endsWith("/v1")) baseUrl else "$baseUrl/v1"
             val openAiUrl = URL("$v1Base/models")
             val conn2 = (openAiUrl.openConnection() as HttpURLConnection).apply {
@@ -90,12 +88,10 @@ object LocalLlmClient {
                 }
             }
 
-            // Si l'URL pointe explicitement vers /v1, utiliser le protocole OpenAI SSE
             if (baseUrl.endsWith("/v1")) {
                 return@withContext streamOpenAiCompatible("$baseUrl/chat/completions", settings.modelName, messagesJson, onToken)
             }
 
-            // Protocole natif Ollama (/api/chat)
             val payload = JSONObject()
                 .put("model", settings.modelName)
                 .put("stream", true)
