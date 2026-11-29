@@ -1,0 +1,64 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+    inputs:
+      model_url:
+        description: "URL directe optionnelle d'un modèle .task à intégrer dans l'APK (laisser vide pour compiler sans modèle intégré)"
+        required: false
+        default: ""
+      hf_token:
+        description: "Token Hugging Face optionnel (si le modèle nécessite une authentification)"
+        required: false
+        default: ""
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Download optional embedded LLM model
+        if: ${{ github.event.inputs.model_url != '' }}
+        env:
+          MODEL_URL: ${{ github.event.inputs.model_url }}
+          HF_TOKEN: ${{ github.event.inputs.hf_token }}
+        run: |
+          mkdir -p app/src/main/assets/models
+          FILENAME=$(basename "${MODEL_URL%%\?*}")
+          if [[ "$FILENAME" != *.task && "$FILENAME" != *.bin && "$FILENAME" != *.litertlm ]]; then
+            FILENAME="embedded_model.task"
+          fi
+          echo "Downloading $FILENAME into app/src/main/assets/models/..."
+          if [ -n "$HF_TOKEN" ]; then
+            curl -fL -H "Authorization: Bearer $HF_TOKEN" "$MODEL_URL" -o "app/src/main/assets/models/$FILENAME"
+          else
+            curl -fL "$MODEL_URL" -o "app/src/main/assets/models/$FILENAME"
+          fi
+          ls -lh app/src/main/assets/models/
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Build Debug APK
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Upload Compiled APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LocalOllama-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
