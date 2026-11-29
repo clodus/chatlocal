@@ -7,17 +7,37 @@ android {
     namespace = "com.perso.localllm.vocal"
     compileSdk = 34
 
+    // Recupere automatiquement le numero d'execution GitHub Actions (1, 2, 3...)
+    val runNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+
     defaultConfig {
         applicationId = "com.perso.localllm.vocal"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "2.0.1-vocal"
+        // Monte automatiquement a chaque build GitHub Actions (ex: 104, 105, 106...)
+        versionCode = if (runNumber != null) 100 + runNumber else 2
+        versionName = if (runNumber != null) "2.0.$runNumber-vocal" else "2.0.1-vocal"
+    }
+
+    signingConfigs {
+        getByName("debug") {
+            val fixedKey = file("debug.keystore")
+            if (fixedKey.exists()) {
+                storeFile = fixedKey
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
     }
 
     buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("debug")
+        }
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

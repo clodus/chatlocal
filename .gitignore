@@ -8,3 +8,8 @@
 /captures/
 .externalNativeBuild/
 .cxx/
+
+# Ne jamais versionner de cle de signature dans un depot public
+*.keystore
+*.jks
+app/debug.keystore
