@@ -1,11 +1,21 @@
-# LocalOllama Android v2.1 (100% Hors-Ligne)
+# LocalLLM (Version Vocale) — `com.perso.localllm.vocal`
 
-Application Android Kotlin + Jetpack Compose + MediaPipe GenAI permettant d'exécuter un LLM localement sans aucune connexion Internet.
+Projet Android complet prêt à compiler dans **Android Studio**, conçu pour résoudre le blocage d'icône du lanceur Xiaomi (MIUI / HyperOS) et intégrer la **dictée vocale** directement dans l'interface de chat.
 
-## Fonctionnalités incluses
-- **Historique complet des conversations (SQLite)** : Menu latéral gauche (`☰`) pour créer, reprendre, renommer et supprimer vos discussions, avec restauration automatique du contexte LLM.
-- **Bouton Stop immédiat (`■`)** : Interrompt instantanément la génération tout en conservant le début de réponse déjà rédigé.
-- **Défilement automatique fluide** : Suit en temps réel le bas de la bulle pendant que l'IA écrit, et se met en pause si vous faites glisser l'écran vers le haut (avec bouton flottant `↓`).
-- **Analyse hors-ligne d'images et de documents (`+`)** :
-  - **Images (`.jpg`, `.png`, `.webp`)** : OCR hors-ligne intégré + détection visuelle de scène/objets, compatible même avec les modèles légers comme `Qwen2.5-0.5B`.
-  - **Documents (`.pdf` texte ou scannés, `.docx`, `.txt`, `.md`, `.csv`, `.json`, code)** : Extraction locale du texte (avec fallback OCR sur les PDF scannés) et injection automatique dans le contexte du LLM.
+## Ce qui a été modifié et intégré
+1. **Nouvel identifiant unique (`com.perso.localllm.vocal`)** :
+   - Remplace totalement `com.example.localollama` dans `build.gradle.kts`, `AndroidManifest.xml` et l'arborescence Kotlin.
+   - Icônes adaptatives Android (`mipmap-anydpi-v26`) + icônes PNG multi-densités (`mdpi` à `xxxhdpi`) et filtre `MAIN` / `LAUNCHER` strict pour garantir l'affichage immédiat de l'icône sur l'écran d'accueil Xiaomi.
+2. **Dictée vocale intégrée (bouton Micro)** :
+   - Reconnaissance vocale en direct via `SpeechRecognizer` avec aperçu temps réel pendant que vous parlez.
+   - Bascule automatique sur la boîte de dialogue vocale système (`RecognizerIntent.ACTION_RECOGNIZE_SPEECH`) si le service direct n'est pas disponible sur la ROM.
+   - Option de lecture vocale des réponses (`TextToSpeech`) activable dans les paramètres.
+3. **Application LocalLLM complète (interface sombre + Historique)** :
+   - Panneau latéral **Historique** avec bouton **+ Nouveau**, sauvegarde locale automatique des discussions et compteur de messages.
+   - Client compatible **Ollama** (`/api/chat` en streaming, détection auto des modèles via `/api/tags`) et serveurs locaux compatibles **OpenAI** (`/v1/chat/completions` : LM Studio, llama.cpp, LocalAI).
+
+## Générer l'APK
+1. Décompressez cette archive et ouvrez le dossier `localllm2-voice-v2` dans **Android Studio**.
+2. Laissez la synchronisation Gradle se terminer.
+3. Menu **Build > Build Bundle(s) / APK(s) > Build APK(s)**.
+4. Récupérez `app-debug.apk` dans `app/build/outputs/apk/debug/` et installez-le sur votre Xiaomi.

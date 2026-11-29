@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LocalLLM</string>
+    <string name="history_title">Historique</string>
+    <string name="new_chat">+ Nouveau</string>
+    <string name="default_chat_title">Nouvelle discussion</string>
+    <string name="prompt_hint">Écrivez ou dictez votre message…</string>
+    <string name="dictate_desc">Dicter un message à la voix</string>
+    <string name="send_desc">Envoyer le message</string>
+    <string name="menu_desc">Ouvrir l'historique</string>
+    <string name="settings_desc">Paramètres du serveur local</string>
+    <string name="listening_banner">🎤 Écoute en cours… Parlez maintenant (appuyez sur le micro pour terminer)</string>
+    <string name="dictation_prompt">Parlez maintenant pour dicter votre message</string>
+    <string name="speech_unavailable">Aucun moteur de reconnaissance vocale n'est disponible sur cet appareil.</string>
+    <string name="mic_permission_denied">Autorisez le microphone pour utiliser la dictée vocale.</string>
+    <string name="empty_state_title">LocalLLM prêt</string>
+    <string name="empty_state_subtitle">Tapez votre question ou appuyez sur l'icône micro 🎤 pour dicter directement votre texte.</string>
+    <string name="settings_title">Paramètres LocalLLM</string>
+    <string name="server_url_label">URL du serveur local (Ollama / OpenAI)</string>
+    <string name="model_name_label">Nom du modèle</string>
+    <string name="system_prompt_label">Instruction système (optionnel)</string>
+    <string name="tts_toggle_label">Lire les réponses à voix haute (TTS)</string>
+    <string name="fetch_models_btn">Détecter les modèles du serveur</string>
+    <string name="save_btn">Enregistrer</string>
+    <string name="cancel_btn">Annuler</string>
+</resources>

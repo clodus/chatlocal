@@ -1,55 +1,27 @@
 plugins {
-    alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
-    alias(libs.plugins.kotlin.compose)
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
 }
 
-val fixedKeystoreFile = file("keystore/localollama.jks")
-
 android {
-    namespace = "com.example.localollama"
-    compileSdk = 35
+    namespace = "com.perso.localllm.vocal"
+    compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.example.localollama"
+        applicationId = "com.perso.localllm.vocal"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 3
-        versionName = "2.1"
-
-        ndk {
-            abiFilters += listOf("arm64-v8a", "x86_64")
-        }
-    }
-
-    androidResources {
-        noCompress += listOf("task", "bin", "tflite", "gguf", "litertlm")
-    }
-
-    signingConfigs {
-        if (fixedKeystoreFile.exists()) {
-            create("fixedLocalKey") {
-                storeFile = fixedKeystoreFile
-                storePassword = "localollama123"
-                keyAlias = "localollama"
-                keyPassword = "localollama123"
-            }
-        }
+        targetSdk = 34
+        versionCode = 2
+        versionName = "2.0.0-vocal"
     }
 
     buildTypes {
-        debug {
-            if (fixedKeystoreFile.exists()) {
-                signingConfig = signingConfigs.getByName("fixedLocalKey")
-            }
-        }
         release {
             isMinifyEnabled = false
-            signingConfig = if (fixedKeystoreFile.exists()) {
-                signingConfigs.getByName("fixedLocalKey")
-            } else {
-                signingConfigs.getByName("debug")
-            }
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
     }
 
@@ -61,53 +33,16 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
-
-    buildFeatures {
-        compose = true
-    }
-
-    packaging {
-        jniLibs {
-            pickFirsts += listOf("**/libc++_shared.so")
-        }
-        resources {
-            pickFirsts += listOf(
-                "META-INF/versions/9/OSGI-INF/MANIFEST.MF",
-                "**/OSGI-INF/MANIFEST.MF"
-            )
-            excludes += listOf(
-                "/META-INF/{AL2.0,LGPL2.1}",
-                "/META-INF/DEPENDENCIES",
-                "/META-INF/INDEX.LIST",
-                "/META-INF/LICENSE*",
-                "/META-INF/NOTICE*",
-                "/META-INF/*.SF",
-                "/META-INF/*.DSA",
-                "/META-INF/*.RSA",
-                "META-INF/*.SF",
-                "META-INF/*.DSA",
-                "META-INF/*.RSA"
-            )
-        }
-    }
 }
 
 dependencies {
-    implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.lifecycle.runtime.ktx)
-    implementation(libs.androidx.lifecycle.viewmodel.compose)
-    implementation(libs.androidx.activity.compose)
-    implementation(platform(libs.androidx.compose.bom))
-    implementation(libs.androidx.ui)
-    implementation(libs.androidx.ui.graphics)
-    implementation(libs.androidx.material3)
-    implementation(libs.androidx.material.icons.core)
-    implementation(libs.mediapipe.tasks.genai)
-    implementation(libs.guava)
-
-    // Analyse locale hors-ligne des PDF et des Images (OCR + détection visuelle intégrés à l'APK)
-    implementation(libs.pdfbox.android)
-    implementation(libs.mlkit.text.recognition)
-    implementation(libs.mlkit.image.labeling)
-    implementation(libs.play.services.tasks)
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("com.google.android.material:material:1.12.0")
+    implementation("androidx.constraintlayout:constraintlayout:2.1.4")
+    implementation("androidx.recyclerview:recyclerview:1.3.2")
+    implementation("androidx.drawerlayout:drawerlayout:1.2.0")
+    implementation("androidx.activity:activity-ktx:1.9.2")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 }
