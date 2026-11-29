@@ -22,19 +22,25 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Accept Android SDK licenses and install API 35
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMANAGER=$(ls -d "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -n 1)
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Download optional embedded LLM model
-        if: ${{ github.event.inputs.model_url != '' }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.model_url != '' }}
         env:
-          MODEL_URL: ${{ github.event.inputs.model_url }}
-          HF_TOKEN: ${{ github.event.inputs.hf_token }}
+          MODEL_URL: ${{ inputs.model_url }}
+          HF_TOKEN: ${{ inputs.hf_token }}
         run: |
           mkdir -p app/src/main/assets/models
           FILENAME=$(basename "${MODEL_URL%%\?*}")
